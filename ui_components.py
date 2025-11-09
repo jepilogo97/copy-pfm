@@ -11,8 +11,6 @@ from prompt_TOBE import get_prompt_TOBE
 from utils import procesar_y_guardar_archivos
 
 
-
-
 def apply_custom_css():
     """Aplicar estilos CSS modernos basados en el diseño React con Tailwind"""
     st.markdown("""
@@ -452,10 +450,6 @@ def apply_custom_css():
     """, unsafe_allow_html=True)
 
 
-
-
-
-
 def render_sidebar(selected_model: str, api_key: Optional[str] = None) -> tuple:
     """Renderizar la barra lateral con configuración"""
     with st.sidebar:
@@ -465,8 +459,7 @@ def render_sidebar(selected_model: str, api_key: Optional[str] = None) -> tuple:
         </div>
         """, unsafe_allow_html=True)
 
-
-        # 🔹 Nueva sección: campo de texto personalizado
+        # 🔹 Contexto
         st.markdown("---")
         st.subheader("🧩 Contexto")
 
@@ -476,16 +469,12 @@ def render_sidebar(selected_model: str, api_key: Optional[str] = None) -> tuple:
             help="Nombre o código interno para identificar el proyecto actual",
             height=120
         )
-
-        # Puedes guardar el valor en session_state para usarlo luego:
         st.session_state.project_id = project_id
 
-
-        #st.markdown('<div class="custom-card">', unsafe_allow_html=True)
+        # Motor de IA
         st.subheader("🤖 Motor de IA")
         
         available_models = [k for k in MODEL_OPTIONS.keys() if k != "local"]
-
         default_index = available_models.index("gemini") if "gemini" in available_models else 0
 
         selected_model = st.selectbox(
@@ -497,7 +486,6 @@ def render_sidebar(selected_model: str, api_key: Optional[str] = None) -> tuple:
             label_visibility="collapsed"
         )
         
-        # Manejar API keys según el modelo
         api_key = None
         
         if selected_model == "openai":
@@ -538,48 +526,18 @@ def render_sidebar(selected_model: str, api_key: Optional[str] = None) -> tuple:
             )
             if not api_key:
                 st.info("💡 Necesitas una API Key de Google Gemini para usar este modelo")
-                
         else:
             api_key = None
             st.info("✅ Modelo listo para usar sin configuración adicional")
         
         st.markdown('</div>', unsafe_allow_html=True)
         
-        # Funcionalidades
+        # Documentación complementaria (subida de archivos)
         st.markdown("""
         <div style="margin-top: 1.5rem;">
             <h3 style="color: #2C3E50; margin-bottom: 0.8rem; text-align: left;">✨ Documentacion complementaria</h3>
         </div>
         """, unsafe_allow_html=True)
-        
-#        func_html = ""
-#        for functionality in FUNCTIONALITIES:
-#            func_html += f"""
-#            <div style="
-#                background: white;
-#                border-radius: 8px;
-#                padding: 0.6rem 0.8rem;
-#                margin: 0.3rem 0;
-#                border-left: 4px solid #1ABC9C;
-#                box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-#                font-size: 0.9rem;
-#            ">
-#                {functionality}
-#            </div>
-#            """
-#st.markdown(func_html, unsafe_allow_html=True)
-    
-
-
-#        st.markdown("""
-#        <div style="margin-top: 1.5rem;">
-#            <h3 style="color: #2C3E50; margin-bottom: 0.8rem; text-align: center;">
-#                📘 Textos que deseas tener en cuenta para complementar tu análisis
-#            </h3>
-#        </div>
-#        """, unsafe_allow_html=True)   
-
-
 
         uploaded_files = st.file_uploader(
             "Archivos con información que complementaran las decisiones del agente de IA",
@@ -760,8 +718,12 @@ def render_data_preview(df) -> None:
         display_column_info(df)
 
 
-def render_process_understanding_tab(uploaded_data) -> None:
-    """Renderizar la pestaña de entendimiento del proceso con BPMN"""
+def render_process_understanding_tab(
+    uploaded_data,
+    validated_data=None,
+    validation_result=None
+) -> None:
+    """Renderizar la pestaña de entendimiento del proceso con BPMN (solo desde Validador)."""
     st.markdown("""
     <div style="text-align: center; margin-bottom: 2rem;">
         <h1 style="color: var(--primary); margin-bottom: 1rem; font-weight: 700;">📊 Generador de Diagramas BPMN 2.0</h1>
@@ -771,6 +733,7 @@ def render_process_understanding_tab(uploaded_data) -> None:
     </div>
     """, unsafe_allow_html=True)
     
+    # 1. Validar que haya datos cargados
     if uploaded_data is None:
         st.markdown("""
         <div style="
@@ -788,14 +751,16 @@ def render_process_understanding_tab(uploaded_data) -> None:
         </div>
         """, unsafe_allow_html=True)
         return
-    
-    # Verificar columnas necesarias
+
+    # Usar el DataFrame validado (si existe), sino el original
+    data = validated_data if validated_data is not None else uploaded_data
+
+    # Verificar columnas mínimas
     from utils import find_matching_columns
     from config import FILE_CONFIG
     
     required_columns = ["Actividades del Proceso", "Cargo que ejecuta la tarea"]
-    column_matches = find_matching_columns(uploaded_data.columns.tolist(), required_columns)
-    
+    column_matches = find_matching_columns(data.columns.tolist(), required_columns)
     missing_columns = [col for col in required_columns if col not in column_matches]
     
     if missing_columns:
@@ -806,74 +771,128 @@ def render_process_understanding_tab(uploaded_data) -> None:
         for col in uploaded_data.columns:
             st.write(f"• {col}")
         return
-    
-    # Configuración del diagrama
+
+    # 2. Generación del diagrama (solo desde Validador)
     st.markdown('<div class="custom-card">', unsafe_allow_html=True)
-    st.markdown("### ⚙️ Configuración del Diagrama BPMN")
-    
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        diagram_type = st.selectbox(
-            "Tipo de diagrama BPMN:",
-            options=BPMN_CONFIG["diagram_types"],
-            help="Selecciona el tipo de diagrama BPMN que mejor represente tu proceso"
-        )
-    
-    with col2:
-        detail_level = st.selectbox(
-            "Nivel de detalle:",
-            options=["Alto", "Medio", "Básico"],
-            help="Controla el nivel de detalle en el diagrama"
-        )
-    
+    st.markdown("### 🎛️ Generación del diagrama")
+    st.markdown("""
+    <ul>
+        <li><strong>Validador:</strong> Usa el resultado del Validador de Dependencias 
+        (tiempos estimados + grafo de dependencias) para construir automáticamente 
+        el diagrama BPMN 2.0 con los datos ya procesados.</li>
+    </ul>
+    """, unsafe_allow_html=True)
+
+    # ÚNICO BOTÓN: BPMN desde Validador
+    btn_validator = st.button(
+        "🧪 Generar BPMN",
+        type="primary",
+        use_container_width=True,
+        help="Genera el diagrama BPMN usando los tiempos estimados y dependencias sugeridas por Gemini (Validador)"
+    )
     st.markdown('</div>', unsafe_allow_html=True)
-    
-    # Verificar configuración de Gemini
-    if "selected_model" not in st.session_state or st.session_state.selected_model != "gemini":
+
+    # 3. Validar configuración de Gemini
+    if st.session_state.get("selected_model") != "gemini":
         st.warning("⚠️ Para usar el generador BPMN, selecciona 'Google Gemini 2.0' en la barra lateral")
         return
     
-    if "api_key" not in st.session_state or not st.session_state.api_key:
+    if not st.session_state.get("api_key"):
         st.error("❌ Necesitas configurar tu API Key de Google Gemini en la barra lateral")
         return
-    
-    # Botón para generar diagrama BPMN
-    if st.button("📊 Generar Diagrama BPMN 2.0", type="primary", use_container_width=True):
-        with st.spinner("🎨 Generando diagrama BPMN profesional..."):
-            from gemini_integration import (
-                generate_process_diagram_with_gemini_and_bpmn,
-                display_expert_diagram
-            )
-            
-            try:
-                diagram_result = generate_process_diagram_with_gemini_and_bpmn(
-                    uploaded_data,
-                    st.session_state.api_key,
-                    diagram_type
+
+    # 4. Generar BPMN SOLO desde Validador
+    if btn_validator:
+        if validation_result is None or not validation_result.get("success") or validated_data is None:
+            st.error("❌ No hay un resultado válido del Validador de Dependencias. Ejecuta primero la pestaña 'Validador de Dependencias'.")
+        else:
+            from bpmn_advanced import build_bpmn_xml_advanced, render_bpmn_xml
+
+            with st.spinner("🎨 Generando BPMN usando tiempos y dependencias del validador..."):
+                data_val = validated_data
+
+                column_matches_val = find_matching_columns(
+                    data_val.columns.tolist(),
+                    FILE_CONFIG['expected_columns']
                 )
-                
-                if diagram_result.get("success"):
-                    display_expert_diagram(diagram_result)
-                    st.session_state.expert_diagram = diagram_result
-                    st.success("✅ Diagrama BPMN 2.0 generado exitosamente!")
-                else:
-                    st.error(f"❌ Error: {diagram_result.get('error', 'Error desconocido')}")
-                
-            except Exception as e:
-                st.error(f"❌ Error al generar diagrama: {str(e)}")
-                import traceback
-                st.error(f"🔍 Detalles del error: {traceback.format_exc()}")
-    
-    # Mostrar diagrama previo si existe
-    if "expert_diagram" in st.session_state and st.session_state.expert_diagram:
-        st.markdown("### 🎨 Diagrama Anterior")
-        
-        if st.button("🔄 Ver Diagrama Anterior"):
-            from gemini_integration import display_expert_diagram
-            display_expert_diagram(st.session_state.expert_diagram)
-    
-    # Información sobre BPMN
+
+                activity_col = column_matches_val.get("Actividades del Proceso")
+                desc_col     = column_matches_val.get("Descripción de las Tareas")  
+                resp_col     = column_matches_val.get("Cargo que ejecuta la tarea")
+                auto_col     = column_matches_val.get("Tarea Automatizada")
+                time_std_col = column_matches_val.get("Tiempo Estándar (Min/Tarea)")
+                time_avg_col = column_matches_val.get("Tiempo Prom (Min/Tarea)")
+                tmin_col     = column_matches_val.get("Tiempo Menor")
+                tmax_col     = column_matches_val.get("Tiempo Mayor")
+
+                if not activity_col:
+                    st.error("❌ No se encontró la columna 'Actividades del Proceso' para construir las tareas BPMN.")
+                    return
+
+                # 1) Construir actividades manteniendo nombres y tiempos (incluye editados)
+                activities = []
+                for idx, row in data_val.iterrows():
+                    act_id = f"A{idx+1}"
+                    activities.append({
+                        "id": act_id,
+                        "name": str(row[activity_col]),
+                        "description": str(row[desc_col]) if desc_col and pd.notna(row[desc_col]) else "",
+                        "responsible": str(row[resp_col]) if resp_col and pd.notna(row[resp_col]) else "Sin asignar",
+                        "automated": str(row[auto_col]).upper() in ["SI", "SÍ", "YES"] if auto_col in data_val.columns else False,
+                        "time_standard": float(row[time_std_col]) if time_std_col and pd.notna(row[time_std_col]) else None,
+                        "time_avg": float(row[time_avg_col]) if time_avg_col and pd.notna(row[time_avg_col]) else None,
+                        "time_min": float(row[tmin_col]) if tmin_col and pd.notna(row[tmin_col]) else None,
+                        "time_max": float(row[tmax_col]) if tmax_col and pd.notna(row[tmax_col]) else None,
+                    })
+
+                # 2) Construir flujos desde el dependency_graph del validador
+                dep_graph = validation_result.get("validation", {}).get("dependency_graph", {})
+                edges = dep_graph.get("edges", [])
+
+                id_set = {a["id"].upper() for a in activities}
+
+                flows = []
+                for e in edges:
+                    raw_src = (e.get("from") or "").strip()
+                    raw_dst = (e.get("to") or "").strip()
+                    etype   = (e.get("type") or "sequential").lower()
+
+                    src = raw_src.replace(" ", "").upper()
+                    dst = raw_dst.replace(" ", "").upper()
+
+                    if src not in id_set or dst not in id_set:
+                        continue
+
+                    label = None
+                    if etype == "parallel":
+                        label = "Paralelo"
+                    elif etype != "sequential":
+                        label = etype
+
+                    flows.append({
+                        "source": src,
+                        "target": dst,
+                        "name": label
+                    })
+
+                # 3) Construir el BPMN con tiempos visibles
+                bpmn_xml = build_bpmn_xml_advanced(
+                    activities=activities,
+                    flows=flows if flows else None,
+                    pool_name="Proceso con tiempos estimados",
+                    use_lanes=True,
+                    decisions=[],
+                    timers=[],
+                    messages=[],
+                    subprocesses=[],
+                    add_di=True,
+                    show_times=True
+                )
+
+                render_bpmn_xml(bpmn_xml, height=800, key="bpmn_from_validator")
+                st.success("✅ BPMN generado con los tiempos (incluyendo tus ediciones) y dependencias sugeridas por el Validador.")
+
+    # 5. Info BPMN
     st.markdown("### 💡 Acerca de BPMN 2.0")
     st.markdown("""
     <div style="
@@ -950,7 +969,6 @@ def render_chat_tab(uploaded_data) -> None:
     else:
         st.markdown("### 💬 Conversación")
         
-        # Mostrar historial de chat
         if st.session_state.messages:
             chat_html = ""
             for message in st.session_state.messages:
@@ -1040,32 +1058,18 @@ def render_main_layout() -> None:
     </div>
     """, unsafe_allow_html=True)
     
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
         "📂 Carga de Datos", 
+        "🔗 Validador de Dependencias",
+        "🔍 Generador BPMN",
         "🎯 Clasificador Lean",
         "🤖 Chat Inteligente",
-        "🔍 Generador BPMN",
         "🚀 Proceso TO-BE",
         "🧠 Segmentador de Actividades"
-        
     ])
     
-    return tab1, tab2, tab3, tab4, tab5, tab6
+    return tab1, tab2, tab3, tab4, tab5, tab6, tab7
 
-#de aca ult
-    with tab2:
-        #st.subheader("🎯 Clasificador Lean")
-        #actividad = st.text_input("Actividad")
-        #descripcion = st.text_area("Descripción")
-        #contexto = st.text_area("Contexto del proceso")
-
-        if st.button("Ejecutar Clasificación"):
-            from prompts import create_classification_prompt
-            resultado = create_classification_prompt(actividad, descripcion, contexto)
-            st.code(resultado)
- #hasta aca ult   
-
-    return tab1, tab2, tab3, tab4, tab5
 
 def render_classifier_tab(uploaded_data) -> None:
     """Renderizar la pestaña de clasificación Lean"""
@@ -1093,25 +1097,22 @@ def render_classifier_tab(uploaded_data) -> None:
         st.error("❌ Necesitas configurar tu API Key de Google Gemini en la barra lateral.")
         return
 
-    # Obtener contexto del proceso
     contexto_proceso = st.session_state.get("project_id", "").strip()
 
     if not contexto_proceso:
         st.warning("⚠️ Debes ingresar una **Descripción del proyecto** antes de clasificar las actividades.")
 
-    # Botón principal (solo uno)
     boton_clasificar = st.button(
         "🚀 Clasificar Actividades con IA",
         type="primary",
         use_container_width=True,
-        disabled=not bool(contexto_proceso)  # 🔒 Deshabilitado si no hay contexto
+        disabled=not bool(contexto_proceso)
     )
 
     if boton_clasificar:
         try:
             st.info("🧠 Analizando actividades... por favor espera ⏳")
 
-            # Barra de progreso
             progress_bar = st.progress(0)
             status_text = st.empty()
 
@@ -1120,7 +1121,6 @@ def render_classifier_tab(uploaded_data) -> None:
                 progress_bar.progress(progress)
                 status_text.text(f"Analizando: {activity_name} ({current}/{total})")
 
-            # Clasificar con el contexto
             df_resultado = classify_activities_batch(
                 uploaded_data,
                 st.session_state.api_key,
@@ -1128,14 +1128,11 @@ def render_classifier_tab(uploaded_data) -> None:
                 progress_callback=update_progress
             )
 
-            # Limpiar progreso
             progress_bar.empty()
             status_text.empty()
 
-            # Generar resumen
             summary = generate_classification_summary(df_resultado)
 
-            # Guardar en sesión
             st.session_state.classified_data = df_resultado
             st.session_state.classification_summary = summary
 
@@ -1146,7 +1143,6 @@ def render_classifier_tab(uploaded_data) -> None:
             st.error(f"❌ Error al clasificar: {str(e)}")
             st.error(f"🔍 Detalles:\n{traceback.format_exc()}")
 
-    # Mostrar resultados anteriores si existen
     if st.session_state.get("classified_data") is not None:
         st.markdown("### 📊 Resultados de Clasificación Anterior")
         if st.button("🔄 Ver Resultados"):
@@ -1155,8 +1151,9 @@ def render_classifier_tab(uploaded_data) -> None:
                 st.session_state.classification_summary
             )
 
+
 def render_activity_segmenter_tab(uploaded_data):
-    from agente_div_cla_act import segment_process, export_report
+    from agente_div_cla_act import segment_process, export_segmentation_report
 
     st.markdown("## 🧠 Segmentador de Actividades (As-IS → Subactividades)")
     
@@ -1338,24 +1335,20 @@ def render_activity_segmenter_tab(uploaded_data):
 def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -> None:
     """Mostrar resultados de la clasificación en un cuadro visual (card),
     garantizando columnas: 'desperdicio', 'justificación', 'fecha de analisis'."""
-    # ── Construir df_view garantizando las 3 columnas solicitadas ─────────────
     df_view = df_classified.copy()
 
-    # 'desperdicio' desde 'Tipo Desperdicio'
     if "desperdicio" not in df_view.columns:
         if "Tipo Desperdicio" in df_view.columns:
             df_view["desperdicio"] = df_view["Tipo Desperdicio"].fillna("").astype(str)
         else:
             df_view["desperdicio"] = ""
 
-    # 'justificación' desde 'Justificación'
     if "justificación" not in df_view.columns:
         if "Justificación" in df_view.columns:
             df_view["justificación"] = df_view["Justificación"].fillna("").astype(str)
         else:
             df_view["justificación"] = ""
 
-    # 'fecha de analisis' desde 'Fecha Análisis'
     if "fecha de analisis" not in df_view.columns:
         if "Fecha Análisis" in df_view.columns:
             df_view["fecha de analisis"] = pd.to_datetime(
@@ -1364,7 +1357,6 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
         else:
             df_view["fecha de analisis"] = ""
 
-    # ── Card contenedora ──────────────────────────────────────────────────────
     st.markdown('<div class="cuadro-card">', unsafe_allow_html=True)
     st.markdown("""
       <div class="cuadro-header">
@@ -1375,7 +1367,6 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
       </div>
     """, unsafe_allow_html=True)
 
-    # ── Métricas principales ─────────────────────────────────────────────────
     col1, col2, col3, col4 = st.columns(4)
     with col1:
         st.metric("Total Actividades", summary.get("total_actividades", 0))
@@ -1389,7 +1380,6 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
     with col4:
         st.metric("Recomendaciones", summary.get("recomendaciones_count", 0))
 
-    # ── Tipos de desperdicio (opcional) ──────────────────────────────────────
     if summary.get("tipos_desperdicio"):
         st.markdown("### 📈 Tipos de Desperdicio Identificados")
         tipos_df = pd.DataFrame(
@@ -1398,11 +1388,9 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
         ).sort_values("Cantidad", ascending=False)
         st.bar_chart(tipos_df.set_index("Tipo"))
 
-    # ── Filtros y columnas por defecto (prioriza las 3 solicitadas) ──────────
     st.markdown("### 📋 Detalles de Clasificación")
     fc1, fc2 = st.columns(2)
     with fc1:
-        # Construir opciones existentes robustas
         opciones = ["Valor", "Desperdicio", "Falta detalle", "Indeterminado", "Error"]
         existentes = [o for o in opciones if o in df_view.get("Clasificación Lean", pd.Series([], dtype=str)).astype(str).unique()]
         if not existentes:
@@ -1421,23 +1409,19 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
             "fecha de analisis",
             "Clasificación Lean",
             "desperdicio",
-            #"Recomendación"
         ] if col in columnas_disponibles]
         if not columnas_default:
-            # fallback al set anterior si algo falta
             columnas_default = [col for col in columnas_disponibles
                                 if col in ["Actividades del Proceso",
                                            "Descripción de las Tareas",
                                            "Clasificación Lean",
                                            "Justificación"]][:5]
-                                           #"Recomendación"]][:5]
         mostrar_columnas = st.multiselect(
             "Columnas a mostrar:",
             options=columnas_disponibles,
             default=columnas_default
         )
 
-    # ── Filtrar y mostrar tabla ──────────────────────────────────────────────
     df_filtrado = df_view.copy()
     if "Clasificación Lean" in df_filtrado.columns and filtro_clasificacion:
         df_filtrado = df_filtrado[df_filtrado["Clasificación Lean"].astype(str).isin(filtro_clasificacion)]
@@ -1447,7 +1431,6 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
     else:
         st.dataframe(df_filtrado, use_container_width=True, hide_index=True)
 
-    # ── Exportar (usa df_view para incluir las columnas nuevas) ──────────────
     st.markdown("### 📥 Exportar Resultados")
     c1, c2, c3 = st.columns(3)
     from agente_comp import export_classification_report
@@ -1479,6 +1462,7 @@ def display_classification_results(df_classified: pd.DataFrame, summary: Dict) -
 
     st.markdown('</div>', unsafe_allow_html=True)
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Tab 5: Proceso TO-BE
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1489,24 +1473,19 @@ def render_tobe_tab() -> Optional[str]:
     st.markdown("## 🚀 Proceso TO-BE")
     st.caption("Ejecuta el prompt predefinido para generar el análisis TO-BE.")
     
-    # Initialize session state for TO-BE results
     if "tobe_results" not in st.session_state:
         st.session_state.tobe_results = []
     
-    # Check for PyTorch compatibility issues
     try:
         import torch
-        # Test PyTorch functionality
         _ = torch.tensor([1, 2, 3])
     except RuntimeError as e:
         if "torch" in str(e).lower() or "path" in str(e).lower():
             st.warning("⚠️ **Advertencia de compatibilidad:** Se detectó un problema con PyTorch. El análisis usará el motor local como respaldo.")
     
-    # Display predefined prompt
     st.markdown("### 💭 Prompt Predefinido")
     predefined_prompt = get_prompt_TOBE()
     
-    # Show the predefined prompt in a highlighted box with scroll
     st.markdown(
         f'<div class="hl" style="background:#F0F4FF; border-left:4px solid var(--brand); padding:1rem; border-radius:12px; margin:1rem 0;">'
         f'<strong>Prompt a ejecutar:</strong><br>'
@@ -1520,7 +1499,6 @@ def render_tobe_tab() -> Optional[str]:
         unsafe_allow_html=True
     )
     
-    # Execute button
     execute_clicked = st.button(
         "🚀 Ejecutar Prompt Predefinido", 
         type="primary", 
@@ -1530,12 +1508,12 @@ def render_tobe_tab() -> Optional[str]:
     
     st.markdown("</div>", unsafe_allow_html=True)
     
-    # Return prompt if execute button was clicked
     if execute_clicked:
         st.info("🔄 Ejecutando análisis TO-BE...")
         return predefined_prompt
     
     return None
+
 
 def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str] = None) -> None:
     """Render the response for TO-BE analysis"""
@@ -1548,16 +1526,13 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
     
     st.info(f"🎯 Procesando análisis TO-BE con modelo: {selected_model}")
     
-    # Initialize response variable
     response = ""
     
     with st.spinner("🎯 Analizando proceso y generando optimización TO-BE..."):
         try:
-            # Import the analyzer
             from analysis_models import get_analyzer
             analyzer = get_analyzer(selected_model, api_key)
             
-            # Create a specialized prompt for TO-BE analysis
             tobe_prompt = f"""
             Analiza el proceso o servicio inicialmente suministrado en su estado actual (AS-IS), identificar desperdicios según la metodología Lean Six Sigma, y diseñar el proceso mejorado (TO-BE) sintetizado en un diagrama SIPOC.
             
@@ -1566,12 +1541,10 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
             Formato la respuesta de manera clara y estructurada.
             """
             
-            # Get response from the analyzer
             st.info("🔍 **DEBUG: Llamando al analizador...**")
             response = analyzer.analyze(None, tobe_prompt)
             st.info(f"🔍 **DEBUG: Respuesta obtenida - Longitud: {len(response) if response else 'None'}**")
             
-            # Store result in session state
             result_entry = {
                 "timestamp": st.session_state.get("tobe_results", []),
                 "prompt": prompt,
@@ -1587,12 +1560,10 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
         except RuntimeError as e:
             if "torch" in str(e).lower() or "path" in str(e).lower():
                 st.warning("⚠️ Error de compatibilidad con PyTorch detectado. Usando analizador local como respaldo...")
-                # Fallback to local analyzer
                 from analysis_models import LocalAnalyzer
                 local_analyzer = LocalAnalyzer()
                 response = local_analyzer.analyze(None, tobe_prompt)
                 
-                # Store result in session state
                 result_entry = {
                     "timestamp": st.session_state.get("tobe_results", []),
                     "prompt": prompt,
@@ -1613,16 +1584,12 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
             st.error(response)
             return
     
-    # Display the response
     st.markdown('<div class="card">', unsafe_allow_html=True)
     st.markdown("### 🎯 Resultado del Análisis TO-BE")
     
-    # Debug information
     st.info(f"📊 Longitud de la respuesta: {len(response)} caracteres")
     
-    # Display response in a formatted way
     if response and len(response.strip()) > 0:
-        # Usar el método estándar de Streamlit para mostrar la respuesta
         st.markdown("**📋 Respuesta del Análisis:**")
         st.markdown("---")
         st.markdown(response)
@@ -1634,7 +1601,6 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
         st.code(f"Response length: {len(response) if response else 'None'}")
         st.code(f"Response content: {repr(response)}")
     
-    # Add action buttons
     col1, col2, col3 = st.columns(3)
     with col1:
         if st.button("📋 Copiar resultado", use_container_width=True):
@@ -1648,15 +1614,211 @@ def render_tobe_response(selected_model: str, prompt: str, api_key: Optional[str
     
     st.markdown("</div>", unsafe_allow_html=True)
     
-    # Show history if available
     if st.session_state.get("tobe_results") and len(st.session_state.tobe_results) > 1:
         st.markdown('<div class="card">', unsafe_allow_html=True)
         st.markdown("### 📚 Historial de Análisis")
         
-        for i, result in enumerate(st.session_state.tobe_results[-3:], 1):  # Show last 3
+        for i, result in enumerate(st.session_state.tobe_results[-3:], 1):
             with st.expander(f"Análisis #{len(st.session_state.tobe_results) - 3 + i} - {result['prompt'][:50]}..."):
                 st.markdown(f"**Prompt:** {result['prompt']}")
                 st.markdown(f"**Modelo:** {result['model']}")
                 st.markdown(f"**Resultado:** {result['response'][:200]}...")
         
         st.markdown("</div>", unsafe_allow_html=True)
+
+
+"""
+Componente UI para el Validador de Dependencias
+Agregar este código a ui_components.py
+"""
+
+def render_dependency_validator_tab(uploaded_data) -> None:
+    """Renderizar la pestaña de validación de dependencias (con edición persistente)."""
+    import pandas as pd
+    import traceback
+    from datetime import datetime
+    from io import BytesIO
+
+    from dependency_validator_integrated import (
+        validate_and_estimate_process_integrated,
+        render_validation_results,
+        export_validation_report,
+    )
+    from utils import find_matching_columns
+    from config import FILE_CONFIG
+
+    st.markdown("""
+    <div style="text-align: center; margin-bottom: 2rem;">
+        <h1 style="color: var(--primary); margin-bottom: 1rem; font-weight: 700;">🔍 Validador de Dependencias</h1>
+        <p style="color: var(--muted-foreground); font-size: 1.1rem; margin: 0;">
+            Powered by Google Gemini 2.0 - Estima dependencias y tiempos del proceso
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    # 1. Validaciones básicas
+    if uploaded_data is None:
+        st.info("📂 Primero carga tus datos en la pestaña 'Carga de Datos'.")
+        return
+
+    if st.session_state.get("selected_model") != "gemini":
+        st.warning("⚠️ Para usar el validador, selecciona 'Google Gemini 2.0' en la barra lateral.")
+        return
+
+    if not st.session_state.get("api_key"):
+        st.error("❌ Necesitas configurar tu API Key de Google Gemini en la barra lateral.")
+        return
+
+    # 2. Opciones de validación
+    st.markdown('<div class="custom-card">', unsafe_allow_html=True)
+    st.markdown("### ⚙️ Opciones de Validación")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        apply_estimates = st.checkbox(
+            "Aplicar estimaciones de tiempo automáticamente",
+            value=True,
+            help="Si está activado, los tiempos estimados se aplican a las actividades sin tiempo."
+        )
+    with col2:
+        show_details = st.checkbox(
+            "Mostrar detalles técnicos",
+            value=False,
+            help="Muestra el JSON completo de la respuesta de Gemini."
+        )
+
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    # 3. Ejecutar validador SOLO al pulsar botón
+    if st.button("🚀 Validar Dependencias y Estimar Tiempos", type="primary", use_container_width=True):
+        try:
+            base_df = st.session_state.get("validated_data", uploaded_data)
+            with st.spinner("🤖 Analizando dependencias y estimando tiempos con Gemini..."):
+                df_updated, validation_result = validate_and_estimate_process_integrated(
+                    base_df,
+                    st.session_state.api_key,
+                    apply_estimates=apply_estimates
+                )
+
+            st.session_state.validated_data = df_updated
+            st.session_state.validation_result = validation_result
+
+            st.success("✅ Análisis completado. Puedes revisar y editar los tiempos y nombres abajo.")
+            
+        except Exception as e:
+            st.error(f"❌ Error durante la validación: {str(e)}")
+            st.error(traceback.format_exc())
+
+    # 4. Mostrar resultados del último análisis (si existen)
+    validation_result = st.session_state.get("validation_result")
+
+    if validation_result and not st.session_state.get("_validation_results_rendered", False):
+        render_validation_results(validation_result)
+
+        if show_details:
+            with st.expander("🔧 Ver JSON completo de la respuesta de Gemini"):
+                st.json(validation_result)
+
+        st.session_state._validation_results_rendered = True
+    else:
+        st.session_state._validation_results_rendered = False
+
+    # 5. Editor persistente de tiempos + nombres
+    df_validated = st.session_state.get("validated_data")
+
+    if df_validated is not None:
+        st.markdown("### ✏️ Editar tiempos y nombres")
+        st.caption("Lo que modifiques aquí se mantendrá y se usará luego para generar el BPMN y el Excel exportado.")
+
+        df_base = df_validated.copy()
+
+        column_matches = find_matching_columns(
+            df_base.columns.tolist(),
+            FILE_CONFIG['expected_columns']
+        )
+
+        resp_col     = column_matches.get("Cargo que ejecuta la tarea")
+        activity_col = column_matches.get("Actividades del Proceso")
+        desc_col     = column_matches.get("Descripción de las Tareas")
+        time_std_col = column_matches.get("Tiempo Estándar (Min/Tarea)")
+
+        candidate_cols = [
+            resp_col,
+            activity_col,
+            desc_col,
+            time_std_col,
+            "tiempo_estimado_gemini",
+            "confianza_estimacion",
+        ]
+        display_cols = [c for c in candidate_cols if c and c in df_base.columns]
+
+        if not display_cols:
+            st.info("No se encontraron columnas relevantes para editar (actividades / tiempos).")
+        else:
+            edited_view = st.data_editor(
+                df_base[display_cols],
+                use_container_width=True,
+                hide_index=True,
+                key="validator_time_editor"
+            )
+
+            for col in display_cols:
+                df_base[col] = edited_view[col]
+
+            st.session_state.validated_data = df_base
+
+            st.success("💾 Cambios guardados. Ya puedes generar BPMN o exportar el Excel con estos valores.")
+
+    # 6. Exportar resultados
+    if validation_result and validation_result.get("success"):
+        st.markdown("### 📥 Exportar Resultados del Análisis")
+
+        c1, c2, c3, c4 = st.columns(4)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        with c1:
+            json_data = export_validation_report(validation_result, "json")
+            st.download_button(
+                "📄 JSON Validación",
+                data=json_data,
+                file_name=f"validacion_{ts}.json",
+                mime="application/json"
+            )
+
+        with c2:
+            csv_data = export_validation_report(validation_result, "csv")
+            if csv_data:
+                st.download_button(
+                    "📊 CSV Issues",
+                    data=csv_data,
+                    file_name=f"validacion_{ts}.csv",
+                    mime="text/csv"
+                )
+
+        with c3:
+            excel_data = export_validation_report(validation_result, "excel")
+            st.download_button(
+                "📈 Excel Reporte",
+                data=excel_data,
+                file_name=f"validacion_{ts}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+
+        if df_validated is not None:
+            buffer = BytesIO()
+            df_validated.to_excel(buffer, index=False)
+            buffer.seek(0)
+
+            with c4:
+                st.download_button(
+                    "📂 Excel Actividades + Tiempos",
+                    data=buffer,
+                    file_name=f"proceso_validado_{ts}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
+
+    # 7. Notas
+    st.markdown("### 💡 Notas")
+    st.markdown("""
+    - Cada vez que edites una celda y presiones Enter, los cambios que hagas en la tabla **se mantienen**.
+    """)

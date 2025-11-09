@@ -26,7 +26,8 @@ from ui_components import (
     render_classifier_tab,
     render_tobe_tab,
     render_tobe_response,
-    render_activity_segmenter_tab
+    render_activity_segmenter_tab,
+    render_dependency_validator_tab
 )
 
 def main():
@@ -47,7 +48,7 @@ def main():
         st.session_state.api_key = api_key
 
         # Tabs
-        tab1, tab2, tab3, tab4, tab5, tab6 = render_main_layout()
+        tab1, tab2, tab3, tab4, tab5, tab6, tab7 = render_main_layout()
 
 
 
@@ -111,20 +112,26 @@ def main():
                         for suggestion in validation.get("suggestions", []):
                             st.info(f"💡 {suggestion}")
 
-        # ============== TAB 2: BPMN ==============
+        # ============== TAB 2: VALIDATOR ==============
         with tab2:
-            render_process_understanding_tab(
-                st.session_state.get("uploaded_data")
-            )
+            render_dependency_validator_tab(st.session_state.get("uploaded_data"))
 
-        # ============== TAB 3: CLASIFICADOR LEAN ✅ (SOLO CLASIFICADOR) ==============
+        # ============== TAB 3: BPMN ==============
         with tab3:
-            render_classifier_tab(                   # 👈 AQUÍ VA el clasificador
+            render_process_understanding_tab(
+                st.session_state.get("uploaded_data"),
+                st.session_state.get("validated_data"),
+                st.session_state.get("validation_result")
+            )
+
+        # ============== TAB 4: CLASIFICADOR LEAN ✅ (SOLO CLASIFICADOR) ==============
+        with tab4:
+            render_classifier_tab(                   # 👈 AQ    UÍ VA el clasificador
                 st.session_state.get("uploaded_data")
             )
 
-        # ============== TAB 4: CHAT INTELIGENTE ==============
-        with tab4:
+        # ============== TAB 5: CHAT INTELIGENTE ==============
+        with tab5:
             prompt = render_chat_tab(                # 👈 EL CHAT SOLO AQUÍ
                 st.session_state.get("uploaded_data")
             )
@@ -136,8 +143,8 @@ def main():
                     api_key
                 )
 
-        # ============== TAB 5: PROCESO TO-BE ==============
-        with tab5:
+        # ============== TAB 6: PROCESO TO-BE ==============
+        with tab6:
             tobe_prompt = render_tobe_tab()
             
             if tobe_prompt is not None:
@@ -146,13 +153,14 @@ def main():
                     tobe_prompt,
                     api_key
                 )        
-        # ============== TAB 6: Clasificador de actividades ==============
+        # ============== TAB 7: Clasificador de actividades ==============
         #render_activity_segmenter_tab(st.session_state.get("uploaded_data"))
-        with tab6:
+        with tab7:
             render_activity_segmenter_tab(
                 st.session_state.get("uploaded_data")
             )        
 
+        
 
         # Footer
         display_footer()
@@ -178,9 +186,4 @@ if __name__ == "__main__":
         print(f"Versión actual: {sys.version}")
         sys.exit(1)
     main()
-
-#with tab5:
-#    from ui_components import render_activity_segmenter_tab
-#    render_activity_segmenter_tab(st.session_state.get("uploaded_data"))
-
 

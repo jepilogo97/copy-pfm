@@ -12,13 +12,13 @@ import unicodedata
 from typing import Dict, List, Any, Optional
 from config import ANALYSIS_CONFIG, BPMN_CONFIG
 
-# Importar el builder BPMN avanzado
+# Importar el builder BPMN avanzado y el generador de nombres compactos
 from bpmn_advanced import (
     build_bpmn_xml_advanced,
     render_bpmn_xml,
-    to_builder_inputs_from_process_data
+    to_builder_inputs_from_process_data,
+    generate_compact_name, 
 )
-
 
 def initialize_gemini(api_key: str) -> bool:
     """Inicializar la configuración de Gemini"""
@@ -29,121 +29,7 @@ def initialize_gemini(api_key: str) -> bool:
         st.error(f"Error configurando Gemini: {str(e)}")
         return False
 
-
-def generate_compact_name(
-    description: str,
-    activity_name: str = "",
-    max_words: int = 6,
-    max_chars: int = 60
-) -> str:
-    """
-    Generar nombre compacto y legible para actividad BPMN
     
-    Args:
-        description: Descripción de la actividad
-        activity_name: Nombre de la actividad (opcional)
-        max_words: Máximo de palabras
-        max_chars: Máximo de caracteres
-        
-    Returns:
-        Nombre compacto sin '...'
-    """
-    def strip_accents(s: str) -> str:
-        return ''.join(
-            c for c in unicodedata.normalize('NFKD', s)
-            if not unicodedata.combining(c)
-        )
-
-    def title_es(s: str) -> str:
-        return " ".join(w.capitalize() for w in s.split())
-
-    def limit_len(s: str) -> str:
-        words = s.split()
-        if len(words) > max_words:
-            s = " ".join(words[:max_words])
-        if len(s) > max_chars:
-            s = s[:max_chars].rstrip()
-        return s
-
-    # Validar entradas vacías
-    if not isinstance(description, str) or not description.strip():
-        base = activity_name.strip() if isinstance(activity_name, str) else ""
-        return base or "Actividad"
-
-    t = description.strip()
-    
-    # Limpiar numeración y símbolos
-    t = re.sub(r"^\s*[\-\*\u2022]?\s*\d+[\.\)\-:]\s*", "", t)
-    t = re.sub(r"\b\d+[\.\)\-:]*\s*", " ", t)
-    t = re.sub(r"[•·✓✔✅\[\]\(\)\{\}#*_~<>|]", " ", t)
-    
-    # Eliminar colas poco informativas
-    tails = [
-        r"por correo electr[oó]nico.*",
-        r"v[ií]a correo.*",
-        r"por whatsapp.*",
-        r"en (el )?sistema.*"
-    ]
-    for pat in tails:
-        t = re.sub(rf"\s+{pat}$", "", t, flags=re.IGNORECASE).strip()
-
-    t_lower = t.lower()
-    
-    # Nominalización de verbos
-    verb_nominal = {
-        "recibir": "Recepción de",
-        "recepcionar": "Recepción de",
-        "leer": "Lectura de",
-        "revisar": "Revisión de",
-        "validar": "Validación de",
-        "verificar": "Verificación de",
-        "procesar": "Proceso de",
-        "analizar": "Análisis de",
-        "generar": "Generación de",
-        "crear": "Creación de",
-        "enviar": "Envío de",
-        "descargar": "Descarga de",
-        "aprobar": "Aprobación de",
-        "rechazar": "Rechazo de"
-    }
-    
-    head = strip_accents(t_lower.split()[0]) if t_lower else ""
-    
-    # Caso especial: "recepción y lectura de"
-    if t_lower.startswith("recepción y lectura de "):
-        core = t_lower
-        core = re.sub(r"\bde\s+(de|la|el|los|las)\b", "de", core)
-        result = title_es(limit_len(core))
-        return result if result else (activity_name or "Actividad")
-    
-    # Si empieza con verbo de la lista
-    if head in verb_nominal:
-        resto = t_lower[len(t_lower.split()[0]):].strip()
-        resto = re.sub(r"^(la|el|los|las|un|una|unos|unas)\s+", "", resto)
-        core = f"{verb_nominal[head]} {resto}".strip()
-        core = re.sub(r"\bde\s+(de|la|el|los|las)\b", "de", core)
-        core = re.sub(r"\s+", " ", core).strip()
-        result = title_es(limit_len(core))
-        return result if result else (activity_name or "Actividad")
-    
-    # Sin verbo: tomar sustantivos clave
-    stopwords = {
-        "de","la","el","en","con","para","por","del","las","los","una","un",
-        "y","o","u","al","lo","su","sus","a","que","se"
-    }
-    tokens = [w.strip(".,;:!?") for w in t_lower.split()]
-    content = [w for w in tokens if w and w not in stopwords and len(w) > 2]
-    
-    if content:
-        core = " ".join(content[:max_words])
-        result = title_es(limit_len(core))
-        return result if result else (activity_name or "Actividad")
-    
-    # Fallback
-    base = activity_name.strip() if isinstance(activity_name, str) else ""
-    return base or "Actividad"
-
-
 def prepare_data_for_diagram(df: pd.DataFrame) -> Dict[str, Any]:
     """
     Preparar datos del DataFrame para generación de diagramas BPMN
@@ -178,9 +64,7 @@ def prepare_data_for_diagram(df: pd.DataFrame) -> Dict[str, Any]:
             "time_min": None,
             "time_max": None,
             "time_avg": None,
-            "time_standard": None,  # Nuevo: tiempo estándar
-            "time_max": None,
-            "time_avg": None,
+            "time_standard": None,
             "volume": None,
             "collaborators": None
         }
@@ -225,7 +109,10 @@ def prepare_data_for_diagram(df: pd.DataFrame) -> Dict[str, Any]:
                         pass
         
         # Generar nombre compacto
-        compact_name = generate_compact_name(activity_data["description"], activity_data["name"])
+        compact_name = generate_compact_name(
+            activity_data["description"],
+            activity_data["name"]
+        )
         activity_data["compact_name"] = compact_name
         
         if not activity_data["name"]:
@@ -388,36 +275,111 @@ def display_expert_diagram(diagram_data: Dict[str, Any]) -> None:
 def generate_process_diagram_with_gemini_and_bpmn(
     df: pd.DataFrame,
     api_key: str,
-    diagram_type: str = "Completo"
+    diagram_type: str = "Completo",
+    preserve_names: bool = False
 ) -> Dict[str, Any]:
     """
-    Generar diagrama de proceso usando Gemini + BPMN Advanced Builder
-    
-    Args:
-        df: DataFrame con los datos
-        api_key: API key de Google Gemini
-        diagram_type: Tipo de diagrama
-        
-    Returns:
-        Diccionario con diagrama BPMN y análisis
+    Generar diagrama BPMN 2.0 a partir de un DataFrame de proceso.
+    - Si preserve_names=True → usa nombres y descripciones EXACTAS del Excel.
+    - Si preserve_names=False → permite que Gemini reformule actividades.
     """
     if not initialize_gemini(api_key):
         return {"error": "No se pudo inicializar Gemini"}
     
     try:
-        # Preparar datos
-        process_data = prepare_data_for_diagram(df)
-        
-        # Generar XML BPMN usando el builder avanzado
-        bpmn_xml = generate_bpmn_xml_with_advanced_builder(process_data, diagram_type)
-        
-        # Preparar resultado
+        # ============================================================
+        # 1️⃣ MODO "PRESERVAR NOMBRES" → SOLO EXCEL (SIN GEMINI)
+        # ============================================================
+        if preserve_names:
+            from utils import find_matching_columns
+            from config import FILE_CONFIG
+            from bpmn_advanced import build_bpmn_xml_advanced
+
+            column_matches = find_matching_columns(
+                df.columns.tolist(),
+                FILE_CONFIG['expected_columns']
+            )
+
+            activity_col = column_matches.get("Actividades del Proceso")
+            desc_col     = column_matches.get("Descripción de las Tareas") 
+            resp_col     = column_matches.get("Cargo que ejecuta la tarea")
+            auto_col     = column_matches.get("Tarea Automatizada")
+            time_std_col = column_matches.get("Tiempo Estándar (Min/Tarea)")
+            time_avg_col = column_matches.get("Tiempo Prom (Min/Tarea)")
+            tmin_col     = column_matches.get("Tiempo Menor")
+            tmax_col     = column_matches.get("Tiempo Mayor")
+
+            activities = []
+            for idx, row in df.iterrows():
+                act_id = f"A{idx+1}"
+                activities.append({
+                    "id": act_id,
+                    "name": str(row[activity_col]) if activity_col else f"Actividad {idx+1}",
+                    "description": str(row[desc_col]) if desc_col and pd.notna(row[desc_col]) else "",
+                    "responsible": str(row[resp_col]) if resp_col and pd.notna(row[resp_col]) else "Sin asignar",
+                    "automated": str(row[auto_col]).upper() in ["SI", "SÍ", "YES"] if auto_col in df.columns else False,
+                    "time_standard": float(row[time_std_col]) if time_std_col and pd.notna(row[time_std_col]) else None,
+                    "time_avg": float(row[time_avg_col]) if time_avg_col and pd.notna(row[time_avg_col]) else None,
+                    "time_min": float(row[tmin_col]) if tmin_col and pd.notna(row[tmin_col]) else None,
+                    "time_max": float(row[tmax_col]) if tmax_col and pd.notna(row[tmax_col]) else None,
+                })
+
+            # 🔹 Flujos secuenciales simples (A1 → A2 → ... → An)
+            flows = []
+            if len(activities) >= 2:
+                for i in range(len(activities) - 1):
+                    flows.append({
+                        "source": activities[i]["id"],
+                        "target": activities[i + 1]["id"]
+                    })
+
+            # 🔹 Generar XML BPMN sin usar Gemini
+            bpmn_xml = build_bpmn_xml_advanced(
+                activities=activities,
+                flows=flows,
+                pool_name="Proceso desde Excel",
+                use_lanes=True,
+                decisions=[],
+                timers=[],
+                messages=[],
+                subprocesses=[],
+                add_di=True,
+                show_times=True
+            )
+
+            process_data = {
+                "activities": activities,
+                "flows": flows,
+                "decisions": [],
+                "messages": [],
+                "timers": [],
+                "subprocesses": []
+            }
+
+        # ============================================================
+        # 2️⃣ MODO "GEMINI" → GENERACIÓN AUTOMÁTICA (CON VALIDACIÓN)
+        # ============================================================
+        else:
+            # Usa Gemini para inferir dependencias y tiempos
+            process_data = prepare_data_for_diagram(df)
+
+            # Genera el XML con el builder avanzado habitual
+            bpmn_xml = generate_bpmn_xml_with_advanced_builder(process_data, diagram_type)
+
+        # ============================================================
+        # 3️⃣ ESTRUCTURA FINAL DE RESULTADO
+        # ============================================================
+        total_acts = len(process_data['activities']) or 1
+        automation_rate = (
+            len([a for a in process_data['activities'] if a.get('automated')]) / total_acts * 100.0
+        )
+
         diagram_result = {
             "success": True,
             "diagram_analysis": {
                 "flow_type": f"Flujo {diagram_type.lower()}",
                 "total_steps": len(process_data['activities']),
-                "automation_rate": f"{len([a for a in process_data['activities'] if a.get('automated')]) / len(process_data['activities']) * 100:.1f}%",
+                "automation_rate": f"{automation_rate:.1f}%",
                 "complexity_level": "medio",
                 "bottlenecks": [],
                 "optimization_opportunities": []
@@ -451,73 +413,3 @@ def generate_process_diagram_with_gemini_and_bpmn(
     except Exception as e:
         st.error(f"Error en generación de diagrama: {str(e)}")
         return {"error": str(e)}
-
-
-def create_sample_bpmn_diagram() -> Dict[str, Any]:
-    """
-    Crear un diagrama BPMN de ejemplo usando el builder avanzado
-    
-    Returns:
-        Diccionario con diagrama de ejemplo
-    """
-    sample_process_data = {
-        "activities": [
-            {
-                "id": "A1",
-                "name": "Recibir Solicitud",
-                "compact_name": "Recepción de Solicitud",
-                "responsible": "Analista",
-                "description": "Recepción y lectura de solicitud del cliente",
-                "automated": False,
-                "time_avg": 10
-            },
-            {
-                "id": "A2",
-                "name": "Validar Datos",
-                "compact_name": "Validación de Datos",
-                "responsible": "Sistema",
-                "description": "Validación automática de datos ingresados",
-                "automated": True,
-                "time_avg": 5
-            },
-            {
-                "id": "A3",
-                "name": "Aprobar Solicitud",
-                "compact_name": "Aprobación de Solicitud",
-                "responsible": "Supervisor",
-                "description": "Revisión y aprobación de la solicitud",
-                "automated": False,
-                "time_avg": 15
-            }
-        ]
-    }
-    
-    bpmn_xml = generate_bpmn_xml_with_advanced_builder(sample_process_data, "Completo")
-    
-    return {
-        "success": True,
-        "diagram_analysis": {
-            "flow_type": "Flujo secuencial con pools",
-            "total_steps": 3,
-            "automation_rate": "33.3%",
-            "complexity_level": "bajo",
-            "bottlenecks": [],
-            "optimization_opportunities": ["Automatizar aprobación con reglas"]
-        },
-        "visual_diagram": {
-            "bpmn_xml": bpmn_xml,
-            "diagram_type": "Completo",
-            "description": "Diagrama BPMN 2.0 de ejemplo con 3 actividades",
-            "visual_elements": {
-                "colors_used": ["#1ABC9C", "#3498DB", "#2ECC71"],
-                "shapes_used": ["rectangulo", "circulo"],
-                "connections": "Flujo direccional",
-                "icons_used": ["👤", "🤖"]
-            }
-        },
-        "process_insights": {
-            "flow_efficiency": "Proceso simple y eficiente",
-            "critical_path": ["A1", "A2", "A3"],
-            "recommendations": []
-        }
-    }

@@ -219,7 +219,7 @@ def classify_activities_batch(
     
     # Configurar modelo
     model = genai.GenerativeModel(
-        model_name="gemini-2.0-flash-exp",
+        model_name="gemini-2.0-flash",
         generation_config={
             "temperature": 0.2,  # Más determinístico
             "max_output_tokens": 1000,
